@@ -13,21 +13,23 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AlphaAnimation
-import android.view.animation.Animation
-import android.view.animation.TranslateAnimation
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private val red = Color.rgb(255, 20, 35)
+    private val red = Color.rgb(255, 18, 35)
+    private val green = Color.rgb(42, 230, 45)
     private val white = Color.WHITE
-    private val muted = Color.rgb(175, 179, 187)
+    private val muted = Color.rgb(175, 180, 190)
     private val prefs by lazy { getSharedPreferences("trz_aggressive_records", MODE_PRIVATE) }
+
     private lateinit var root: FrameLayout
     private lateinit var content: LinearLayout
-    private lateinit var car: EditText
+    private lateinit var carSpinner: Spinner
     private lateinit var speed: EditText
     private lateinit var voltage: EditText
     private lateinit var duration: EditText
@@ -35,112 +37,470 @@ class MainActivity : Activity() {
     private lateinit var history: LinearLayout
     private lateinit var timerText: TextView
     private lateinit var lapList: LinearLayout
+
+    private var cars = mutableListOf("Black Saber")
     private var timerStarted = 0L
     private var elapsedBefore = 0L
     private var running = false
     private val laps = mutableListOf<Long>()
     private val handler = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable { override fun run() { if (running) { timerText.text = format(elapsedBefore + SystemClock.elapsedRealtime() - timerStarted); handler.postDelayed(this, 35) } } }
 
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); window.statusBarColor = Color.BLACK; window.navigationBarColor = Color.BLACK; showTracker() }
+    private val tick = object : Runnable {
+        override fun run() {
+            if (running && ::timerText.isInitialized) {
+                timerText.text = format(elapsedBefore + SystemClock.elapsedRealtime() - timerStarted)
+                handler.postDelayed(this, 35)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        cars = loadCars()
+        showTracker()
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun text(value: String, size: Float, color: Int = white, bold: Boolean = false): TextView = TextView(this).apply { text = value; textSize = size; setTextColor(color); if (bold) typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD); gravity = Gravity.CENTER_VERTICAL }
-    private fun panel(): GradientDrawable = GradientDrawable().apply { setColor(Color.argb(218, 12, 13, 16)); cornerRadius = dp(16).toFloat(); setStroke(dp(1), Color.argb(130, 160, 165, 175)) }
+
+    private fun text(value: String, size: Float, color: Int = white, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+    private fun panel(): GradientDrawable = GradientDrawable().apply {
+        setColor(Color.argb(225, 5, 6, 9))
+        cornerRadius = dp(17).toFloat()
+        setStroke(dp(1), Color.argb(210, 210, 25, 42))
+    }
+
     private fun base(title: String): LinearLayout {
         root = FrameLayout(this)
         root.setBackgroundResource(R.drawable.trz_background)
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; setPadding(dp(15), dp(18), dp(15), dp(30)) }
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(dp(13), dp(10), dp(13), dp(24))
+        }
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
         scroll.addView(content)
         root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-        val heading = text("TRZ  /  $title", 23f, white, true).apply { gravity = Gravity.CENTER; setShadowLayer(12f, 0f, 0f, red); letterSpacing = .08f }
-        content.addView(heading, LinearLayout.LayoutParams(-1, dp(48)))
-        val sub = text("TAMIYA RACING ZONE     •     PERFORMANCE LOG", 10f, muted, true).apply { gravity = Gravity.CENTER; letterSpacing = .12f }
-        content.addView(sub, LinearLayout.LayoutParams(-1, dp(28)))
+
+        val heading = text("TRZ  /  TRACKER", 25f, white, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = .10f
+            setShadowLayer(13f, 0f, 0f, red)
+        }
+        content.addView(heading, LinearLayout.LayoutParams(-1, dp(52)))
+
+        val sub = text("TAMIYA RACING ZONE     •     PERFORMANCE LOG", 10f, muted, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = .12f
+        }
+        content.addView(sub, LinearLayout.LayoutParams(-1, dp(27)))
+        addTabs(title)
         setContentView(root)
         return content
     }
-    private fun spacer(h: Int) { content.addView(View(this), LinearLayout.LayoutParams(1, dp(h))) }
-    private fun label(s: String): TextView = text(s, 13f, red, true).apply { letterSpacing = .1f; setPadding(dp(4), 0, 0, dp(3)) }
-    private fun framedButton(caption: String, action: () -> Unit) {
-        val box = FrameLayout(this).apply { setBackgroundResource(R.drawable.trz_button); isClickable = true; isFocusable = true }
-        val t = text(caption, 18f, white, true).apply { gravity = Gravity.CENTER; letterSpacing = .08f; setShadowLayer(8f, 0f, 0f, red) }
-        box.addView(t, FrameLayout.LayoutParams(-1, -1))
-        box.setOnClickListener { val a = AlphaAnimation(.65f, 1f).apply { duration = 220 }; box.startAnimation(a); action() }
-        content.addView(box, LinearLayout.LayoutParams(-1, dp(66)).apply { setMargins(0, dp(4), 0, dp(4)) })
-    }
-    private fun tabs(active: String) {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        listOf("TRACKER", "TIMER").forEach { name ->
-            val b = TextView(this).apply { text = name; gravity = Gravity.CENTER; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(if (name == active) red else white); background = GradientDrawable().apply { setColor(Color.argb(185, 8, 9, 12)); cornerRadius = dp(10).toFloat(); setStroke(dp(1), if (name == active) red else Color.DKGRAY) } }
-            row.addView(b, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }); b.setOnClickListener { if (name == "TRACKER") showTracker() else showTimer() }
-        }
-        content.addView(row, LinearLayout.LayoutParams(-1, dp(52)))
-    }
-    private fun showTracker() {
-        base("TRACKER"); tabs("TRACKER"); spacer(8)
-        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = panel(); setPadding(dp(13), dp(12), dp(13), dp(12)) }
-        content.addView(card, LinearLayout.LayoutParams(-1, -2))
-        card.addView(label("CAR NAME"))
-        car = EditText(this).apply { setSingleLine(true); textSize = 18f; setTextColor(white); setHintTextColor(Color.LTGRAY); hint = "e.g. DASH-1"; inputType = 1; gravity = Gravity.CENTER; background = null; setPadding(dp(8), 0, dp(8), dp(2)) }
-        card.addView(makeFrame(car), LinearLayout.LayoutParams(-1, dp(76)))
-        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("SPEED" to "km/h", "VOLTAGE" to "Volts", "TIME" to "Seconds").forEachIndexed { i, pair ->
-            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = GradientDrawable().apply { setColor(Color.argb(220, 23, 25, 29)); cornerRadius = dp(12).toFloat(); setStroke(dp(1), Color.DKGRAY) }; setPadding(dp(4), dp(7), dp(4), dp(5)) }
-            col.addView(text(pair.first, 13f, white, true).apply { gravity = Gravity.CENTER })
-            val input = EditText(this).apply { setSingleLine(); gravity = Gravity.CENTER; textSize = 19f; setTextColor(white); setHintTextColor(muted); hint = "0.0"; inputType = 8194; background = null }
-            
-val frame = FrameLayout(this).apply { setBackgroundResource(R.drawable.input_frame); addView(input, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(8), dp(5), dp(8), dp(5)) }) }
 
-            col.addView(frame, LinearLayout.LayoutParams(-1, dp(68))); col.addView(text(pair.second, 11f, muted).apply { gravity = Gravity.CENTER })
-            metrics.addView(col, LinearLayout.LayoutParams(0, dp(130), 1f).apply { setMargins(dp(3), dp(8), dp(3), dp(8)) })
-            when (i) { 0 -> speed = input; 1 -> voltage = input; else -> duration = input }
+    private fun addTabs(active: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
+        listOf("TRACKER", "TIMER").forEach { name ->
+            val selected = if (name == "TRACKER") active == "TRACKER" else active == "TIMER"
+            val tab = TextView(this).apply {
+                text = if (name == "TRACKER") "◉  TRACKER" else "◴  TIMER"
+                gravity = Gravity.CENTER
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (selected) white else muted)
+                background = GradientDrawable().apply {
+                    setColor(if (selected) Color.rgb(125, 0, 13) else Color.argb(220, 5, 6, 9))
+                    cornerRadius = dp(13).toFloat()
+                    setStroke(dp(1), if (selected) red else Color.DKGRAY)
+                }
+            }
+            row.addView(tab, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                setMargins(dp(4), dp(5), dp(4), dp(5))
+            })
+            tab.setOnClickListener { if (name == "TRACKER") showTracker() else showTimer() }
+        }
+        content.addView(row, LinearLayout.LayoutParams(-1, dp(58)))
+    }
+
+    private fun label(s: String): TextView = text(s, 13f, red, true).apply {
+        letterSpacing = .10f
+        setPadding(dp(3), dp(3), 0, dp(4))
+    }
+
+    private fun addSpace(height: Int) {
+        content.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
+    }
+
+    private fun makeFrame(edit: EditText, margins: Int = 8): FrameLayout =
+        FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.input_frame)
+            addView(edit, FrameLayout.LayoutParams(-1, -1).apply {
+                setMargins(dp(margins), dp(5), dp(margins), dp(5))
+            })
+        }
+
+    private fun editField(hintText: String, inputType: Int, size: Float = 18f): EditText =
+        EditText(this).apply {
+            hint = hintText
+            setSingleLine(true)
+            textSize = size
+            setTextColor(white)
+            setHintTextColor(muted)
+            gravity = Gravity.CENTER
+            this.inputType = inputType
+            background = null
+            setPadding(dp(5), 0, dp(5), 0)
+        }
+
+    private fun showTracker() {
+        base("TRACKER")
+        addSpace(8)
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = panel()
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+        }
+        content.addView(card, LinearLayout.LayoutParams(-1, -2))
+
+        card.addView(label("🚘  CAR NAME"))
+        val carRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        carSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, cars)
+            background = null
+        }
+        val carFrame = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.input_frame)
+            addView(carSpinner, FrameLayout.LayoutParams(-1, -1).apply {
+                setMargins(dp(10), dp(3), dp(5), dp(3))
+            })
+        }
+        carRow.addView(carFrame, LinearLayout.LayoutParams(0, dp(52), 1f))
+
+        val addCar = TextView(this).apply {
+            text = "+"
+            textSize = 29f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(170, 0, 16))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), red)
+            }
+            setOnClickListener { addCarDialog() }
+        }
+        carRow.addView(addCar, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            setMargins(dp(7), 0, 0, 0)
+        })
+        card.addView(carRow)
+
+        val metrics = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val metricInputs = mutableListOf<EditText>()
+        listOf("SPEED" to "km/h", "VOLTAGE" to "V", "TIME" to "sec").forEach { pair ->
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(235, 10, 11, 15))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), Color.rgb(100, 103, 111))
+                }
+                setPadding(dp(4), dp(7), dp(4), dp(6))
+            }
+            col.addView(text(pair.first, 13f, white, true).apply { gravity = Gravity.CENTER })
+            val input = editField("0.0", 8194, 18f)
+            metricInputs.add(input)
+            col.addView(makeFrame(input, 5), LinearLayout.LayoutParams(-1, dp(62)))
+            col.addView(text(pair.second, 11f, muted).apply { gravity = Gravity.CENTER })
+            metrics.addView(col, LinearLayout.LayoutParams(0, dp(130), 1f).apply {
+                setMargins(dp(3), dp(8), dp(3), dp(8))
+            })
+        }
+        speed = metricInputs[0]
+        voltage = metricInputs[1]
+        duration = metricInputs[2]
         card.addView(metrics)
-        card.addView(label("NOTE / DESCRIPTION  •  OPTIONAL"))
-        note = EditText(this).apply { hint = "Add run details..."; setHintTextColor(muted); setTextColor(white); textSize = 14f; gravity = Gravity.TOP; minLines = 2; background = GradientDrawable().apply { setColor(Color.argb(170, 0, 0, 0)); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.DKGRAY) }; setPadding(dp(12), dp(10), dp(12), dp(10)) }
-        card.addView(note, LinearLayout.LayoutParams(-1, dp(66)).apply { setMargins(0, dp(4), 0, dp(8)) })
-        framedButton("SAVE RUN") { saveRun() }
-        framedButton("CLEAR RECORDS") { AlertDialog.Builder(this).setMessage("Clear all saved run records?").setNegativeButton("CANCEL", null).setPositiveButton("CLEAR") { _, _ -> prefs.edit().remove("records").apply(); showTracker() }.show() }
-        val stats = text("BEST SPEED: ${bestSpeed()} km/h       RUNS: ${records().length()}", 13f, white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
-        content.addView(stats, LinearLayout.LayoutParams(-1, dp(40)))
-        content.addView(text("RUN HISTORY  •  PREVIOUS RECORDS", 14f, white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(8)) })
-        history = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; content.addView(history, LinearLayout.LayoutParams(-1, -2)); renderHistory()
+
+        card.addView(label("✎  NOTE / DESCRIPTION"))
+        note = EditText(this).apply {
+            hint = "Add run details..."
+            setHintTextColor(muted)
+            setTextColor(white)
+            textSize = 14f
+            gravity = Gravity.TOP
+            minLines = 2
+            background = GradientDrawable().apply {
+                setColor(Color.argb(180, 0, 0, 0))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.DKGRAY)
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        card.addView(note, LinearLayout.LayoutParams(-1, dp(64)).apply {
+            setMargins(0, dp(3), 0, dp(5))
+        })
+
+        addSpace(8)
+        framedButton("▣   SAVE RUN", true) { saveRun() }
+        framedButton("▤   CLEAR RECORDS", false) { confirmClearRecords() }
+
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = panel()
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        stats.addView(text("🏆  BEST SPEED\n${bestSpeed()} km/h", 14f, white, true).apply {
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }, LinearLayout.LayoutParams(0, dp(62), 1f))
+        val divider = View(this).apply { setBackgroundColor(Color.DKGRAY) }
+        stats.addView(divider, LinearLayout.LayoutParams(dp(1), dp(42)))
+        stats.addView(text("⚑  RUNS\n${records().length()}", 14f, white, true).apply {
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }, LinearLayout.LayoutParams(0, dp(62), 1f))
+        content.addView(stats, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(0, dp(7), 0, dp(10))
+        })
+
+        content.addView(text("▰  RUN HISTORY  •  PREVIOUS RECORDS", 14f, white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(8))
+        })
+        history = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(history, LinearLayout.LayoutParams(-1, -2))
+        renderHistory()
     }
-    private fun makeFrame(edit: EditText): View {
-        val old = edit.parent as? ViewGroup
-        val frame = FrameLayout(this).apply { setBackgroundResource(R.drawable.input_frame); addView(edit, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(15), dp(8), dp(15), dp(10)) }) }
-        old?.removeView(frame)
-        return frame
+
+    private fun framedButton(caption: String, primary: Boolean, action: () -> Unit) {
+        val box = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.trz_button)
+            isClickable = true
+            isFocusable = true
+        }
+        val title = text(caption, 18f, white, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = .06f
+            if (primary) setShadowLayer(9f, 0f, 0f, red)
+        }
+        box.addView(title, FrameLayout.LayoutParams(-1, -1))
+        box.setOnClickListener {
+            box.startAnimation(AlphaAnimation(.65f, 1f).apply { duration = 180 })
+            action()
+        }
+        content.addView(box, LinearLayout.LayoutParams(-1, dp(if (primary) 66 else 60)).apply {
+            setMargins(dp(3), dp(4), dp(3), dp(5))
+        })
     }
-    private fun records(): JSONArray = try { JSONArray(prefs.getString("records", "[]")) } catch (_: Exception) { JSONArray() }
-    private fun bestSpeed(): String { var best = 0.0; val a = records(); for (i in 0 until a.length()) best = maxOf(best, a.optJSONObject(i)?.optDouble("speed", 0.0) ?: 0.0); return String.format(Locale.US, "%.1f", best) }
+
+    private fun addCarDialog() {
+        val field = EditText(this).apply { hint = "Enter car name" }
+        AlertDialog.Builder(this)
+            .setTitle("ADD CAR")
+            .setView(field)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("ADD") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isNotEmpty() && !cars.contains(name)) {
+                    cars.add(name)
+                    saveCars()
+                    showTracker()
+                    carSpinner.setSelection(cars.indexOf(name))
+                }
+            }.show()
+    }
+
+    private fun loadCars(): MutableList<String> {
+        val saved = try { JSONArray(prefs.getString("cars", "[\\"Black Saber\\"]")) } catch (_: Exception) { JSONArray() }
+        val result = mutableListOf<String>()
+        for (i in 0 until saved.length()) saved.optString(i).takeIf { it.isNotBlank() }?.let { result.add(it) }
+        if (result.isEmpty()) result.add("Black Saber")
+        return result
+    }
+
+    private fun saveCars() {
+        val array = JSONArray()
+        cars.forEach { array.put(it) }
+        prefs.edit().putString("cars", array.toString()).apply()
+    }
+
+    private fun records(): JSONArray =
+        try { JSONArray(prefs.getString("records", "[]")) } catch (_: Exception) { JSONArray() }
+
+    private fun bestSpeed(): String {
+        var best = 0.0
+        val array = records()
+        for (i in 0 until array.length()) {
+            best = maxOf(best, array.optJSONObject(i)?.optDouble("speed", 0.0) ?: 0.0)
+        }
+        return String.format(Locale.US, "%.2f", best)
+    }
+
     private fun saveRun() {
-        val c = car.text.toString().trim(); val s = speed.text.toString().toString().toDoubleOrNull(); val v = voltage.text.toString().toDoubleOrNull(); val t = duration.text.toString().toDoubleOrNull()
-        if (c.isEmpty()) { car.error = "Enter car name"; return }; if (s == null && v == null && t == null) { speed.error = "Enter at least one measurement"; return }
-        val a = records(); a.put(JSONObject().put("car", c).put("speed", s ?: 0.0).put("voltage", v ?: 0.0).put("time", t ?: 0.0).put("note", note.text.toString()).put("date", java.text.SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault()).format(java.util.Date())))
-        prefs.edit().putString("records", a.toString()).apply(); showTracker()
+        val carName = carSpinner.selectedItem?.toString()?.trim().orEmpty()
+        val s = speed.text.toString().toDoubleOrNull()
+        val v = voltage.text.toString().toDoubleOrNull()
+        val t = duration.text.toString().toDoubleOrNull()
+
+        if (carName.isEmpty()) {
+            Toast.makeText(this, "Add or select a car first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (s == null && v == null && t == null) {
+            speed.error = "Enter at least one measurement"
+            return
+        }
+
+        val array = records()
+        array.put(JSONObject()
+            .put("car", carName)
+            .put("speed", s ?: 0.0)
+            .put("voltage", v ?: 0.0)
+            .put("time", t ?: 0.0)
+            .put("note", note.text.toString())
+            .put("date", SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault()).format(Date())))
+        prefs.edit().putString("records", array.toString()).apply()
+        showTracker()
     }
+
+    private fun confirmClearRecords() {
+        AlertDialog.Builder(this)
+            .setTitle("CLEAR RECORDS")
+            .setMessage("Delete all saved run records?")
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("CLEAR") { _, _ ->
+                prefs.edit().remove("records").apply()
+                showTracker()
+            }.show()
+    }
+
     private fun renderHistory() {
-        val a = records(); for (i in a.length() - 1 downTo 0) { val o = a.optJSONObject(i) ?: continue
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = GradientDrawable().apply { setColor(Color.argb(218, 12, 13, 16)); cornerRadius = dp(13).toFloat(); setStroke(dp(1), Color.DKGRAY) }; setPadding(dp(13), dp(8), dp(13), dp(8)) }
-            box.addView(text(o.optString("car"), 18f, red, true)); box.addView(text(String.format(Locale.US, "%.1f km/h     |     %.2f V     |     %.1f sec", o.optDouble("speed"), o.optDouble("voltage"), o.optDouble("time")), 14f, white, true)); box.addView(text(o.optString("date"), 11f, muted)); if (o.optString("note").isNotBlank()) box.addView(text(o.optString("note"), 12f, muted)); history.addView(box, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(5)) })
+        val array = records()
+        for (i in array.length() - 1 downTo 0) {
+            val item = array.optJSONObject(i) ?: continue
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(225, 5, 6, 9))
+                    cornerRadius = dp(13).toFloat()
+                    setStroke(dp(1), Color.rgb(110, 25, 35))
+                }
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            box.addView(text(item.optString("car"), 18f, red, true))
+            box.addView(text(String.format(Locale.US, "%.1f km/h     |     %.2f V     |     %.1f sec",
+                item.optDouble("speed"), item.optDouble("voltage"), item.optDouble("time")), 14f, white, true))
+            box.addView(text(item.optString("date"), 11f, muted))
+            if (item.optString("note").isNotBlank()) box.addView(text(item.optString("note"), 12f, muted))
+            history.addView(box, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, dp(4), 0, dp(5))
+            })
         }
     }
+
     private fun showTimer() {
-        base("STOPWATCH"); tabs("TIMER"); spacer(30)
-        val gauge = FrameLayout(this).apply { background = GradientDrawable().apply { setColor(Color.argb(220, 8, 9, 12)); cornerRadius = dp(90).toFloat(); setStroke(dp(3), red) }; setPadding(dp(20), dp(35), dp(20), dp(35)) }
-        timerText = text(format(elapsedBefore), 42f, white, true).apply { gravity = Gravity.CENTER; setShadowLayer(15f, 0f, 0f, red) }; gauge.addView(timerText, FrameLayout.LayoutParams(-1, dp(95))); content.addView(gauge, LinearLayout.LayoutParams(-1, dp(170)))
-        spacer(18); framedButton(if (running) "STOP" else "START") { if (running) stopTimer() else startTimer(); showTimer() }
-        framedButton("LAP") { if (running) { laps.add(elapsedBefore + SystemClock.elapsedRealtime() - timerStarted); showTimer() } }
-        framedButton("RESET") { running = false; handler.removeCallbacks(tick); elapsedBefore = 0; laps.clear(); showTimer() }
-        content.addView(text("LAP HISTORY", 16f, red, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(8)) }); lapList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; content.addView(lapList)
-        laps.forEachIndexed { i, ms -> lapList.addView(text("LAP ${i + 1}       ${format(ms)}", 16f, white, true).apply { setPadding(dp(18), dp(8), 0, dp(8)); background = panel() }, LinearLayout.LayoutParams(-1, dp(44)).apply { setMargins(0, dp(3), 0, dp(3)) }) }
-        if (running) { timerText.text = format(elapsedBefore + SystemClock.elapsedRealtime() - timerStarted); handler.post(tick) }
-    }
-    private fun startTimer() { if (!running) { timerStarted = SystemClock.elapsedRealtime(); running = true; handler.post(tick) } }
-    private fun stopTimer() { if (running) { elapsedBefore += SystemClock.elapsedRealtime() - timerStarted; running = false; handler.removeCallbacks(tick) } }
-    private fun format(ms: Long): String { val m = ms / 60000; val s = (ms % 60000) / 1000; val x = ms % 1000; return String.format(Locale.US, "%02d:%02d.%03d", m, s, x) }
-    override fun onDestroy() { handler.removeCallbacks(tick); super.onDestroy() }
-}
+        base("TIMER")
+        addSpace(16)
+
+        val gauge = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.argb(235, 0, 0, 0))
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(2), red)
+            }
+            setPadding(dp(12), dp(15), dp(12), dp(15))
+        }
+        timerText = text(format(currentElapsed()), 43f, white, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = .02f
+            setShadowLayer(13f, 0f, 0f, red)
+        }
+        gauge.addView(timerText, FrameLayout.LayoutParams(-1, dp(100)))
+        content.addView(gauge, LinearLayout.LayoutParams(-1, dp(132)))
+
+        addSpace(10)
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        addTimerControl(controls, if (running) "■ STOP" else "▶ START", if (running) red else green) {
+            if (running) stopTimer() else startTimer()
+            showTimer()
+        }
+        addTimerControl(controls, "⚑ LAP", Color.DKGRAY) {
+            if (running) {
+                laps.add(currentElapsed())
+                showTimer()
+            }
+        }
+        addTimerControl(controls, "↻ RESET", Color.DKGRAY) {
+            running = false
+            handler.removeCallbacks(tick)
+            elapsedBefore = 0L
+            laps.clear()
+            showTimer()
+        }
+        content.addView(controls, LinearLayout.LayoutParams(-1, dp(58)))
+
+        val lapHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = panel()
+        }
+        lapHeader.addView(text("🏁  LAP TIMES", 16f, white, true), LinearLayout.LayoutParams(0, dp(34), 1f))
+        lapHeader.addView(text("LAPS: ${laps.size}", 12f, muted, true))
+        content.addView(lapHeader, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(12), 0, dp(4)) })
+
+        lapList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.argb(220, 0, 0, 0))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.rgb(120, 20, 32))
+            }
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+        content.addView(lapList, LinearLayout.LayoutParams(-1, -2))
+        renderLaps()
+
+        val best = laps.minOrNull()
+        val average = if (laps.isNotEmpty()) laps.average().toLong() else 0L
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = panel()
+            setPadding(dp(5), dp(8), dp(5), dp(8))
+        }
+        stats.addView(text("🏆  BEST LAP\n${best?.let { format(it) } ?: "--:--.---"}", 13f, green, true).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(0, dp(62), 1f))
+        stats.addView(View(this).apply { setBackgroundColor(Color.DKGRAY) },
+            LinearLayout.LayoutParams(dp(1), dp(42)))
+        stats.addView(text("AVG LAP\n${if (laps.isNotEmpty()) format(average) else "--:--.---"}", 13f, white, true).apply {
+            grav
