@@ -507,7 +507,6 @@ class MainActivity : Activity() {
         content.addView(lapList, LinearLayout.LayoutParams(-1, -2))
         renderLaps()
 
-        
         val best = laps.minOrNull()
         val average = if (laps.isNotEmpty()) laps.average().toLong() else 0L
         val bestLapLabel = if (best != null) format(best) else "--:--.---"
@@ -519,19 +518,18 @@ class MainActivity : Activity() {
             background = panel()
             setPadding(dp(5), dp(8), dp(5), dp(8))
         }
-
-        val bestLapView = text("🏆 BEST LAP\n$bestLapLabel", 13f, green, true).apply {
+        val bestLapView = text("🏆  BEST LAP\n$bestLapLabel", 13f, green, true).apply {
             gravity = Gravity.CENTER
         }
         stats.addView(bestLapView, LinearLayout.LayoutParams(0, dp(62), 1f))
-
-        val averageView = text("◷ AVERAGE LAP\n$averageLapLabel", 13f, white, true).apply {
+        val statDivider = View(this).apply { setBackgroundColor(Color.DKGRAY) }
+        stats.addView(statDivider, LinearLayout.LayoutParams(dp(1), dp(42)))
+        val averageView = text("◷  AVERAGE LAP\n$averageLapLabel", 13f, white, true).apply {
             gravity = Gravity.CENTER
         }
         stats.addView(averageView, LinearLayout.LayoutParams(0, dp(62), 1f))
-
         content.addView(stats, LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(0, dp(10), 0, dp(15))
+            setMargins(0, dp(8), 0, dp(12))
         })
     }
 
@@ -546,89 +544,76 @@ class MainActivity : Activity() {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(white)
+            setTextColor(if (color == green) Color.BLACK else white)
             background = GradientDrawable().apply {
-                setColor(Color.argb(220, 5, 6, 9))
+                setColor(color)
                 cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), color)
+                setStroke(dp(1), if (color == Color.DKGRAY) Color.GRAY else color)
             }
-            setOnClickListener { action() }
+            setOnClickListener {
+                startAnimation(AlphaAnimation(.65f, 1f).apply { duration = 150 })
+                action()
+            }
         }
-
-        parent.addView(button, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-            setMargins(dp(3), 0, dp(3), 0)
+        parent.addView(button, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+            setMargins(dp(3), dp(4), dp(3), dp(4))
         })
     }
 
-    private fun currentElapsed(): Long {
-        return elapsedBefore + if (running) {
-            SystemClock.elapsedRealtime() - timerStarted
-        } else {
-            0L
-        }
-    }
-
     private fun startTimer() {
-        if (running) return
-        timerStarted = SystemClock.elapsedRealtime()
-        running = true
-        handler.removeCallbacks(tick)
-        handler.post(tick)
+        if (!running) {
+            timerStarted = SystemClock.elapsedRealtime()
+            running = true
+            handler.removeCallbacks(tick)
+            handler.post(tick)
+        }
     }
 
     private fun stopTimer() {
-        if (!running) return
-        elapsedBefore = currentElapsed()
-        running = false
-        handler.removeCallbacks(tick)
+        if (running) {
+            elapsedBefore = currentElapsed()
+            running = false
+            handler.removeCallbacks(tick)
+        }
     }
 
+    private fun currentElapsed(): Long =
+        if (running) elapsedBefore + SystemClock.elapsedRealtime() - timerStarted else elapsedBefore
+
     private fun format(ms: Long): String {
-        val minutes = ms / 60000
-        val seconds = (ms % 60000) / 1000
-        val millis = ms % 1000
-        return String.format(
-            Locale.US,
-            "%02d:%02d.%03d",
-            minutes,
-            seconds,
-            millis
-        )
+        val safe = ms.coerceAtLeast(0L)
+        val minutes = safe / 60000L
+        val seconds = (safe % 60000L) / 1000L
+        val millis = safe % 1000L
+        return String.format(Locale.US, "%02d:%02d.%03d", minutes, seconds, millis)
     }
 
     private fun renderLaps() {
+        if (!::lapList.isInitialized) return
         lapList.removeAllViews()
-
         if (laps.isEmpty()) {
-            lapList.addView(
-                text("No lap times yet", 13f, muted).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(0, dp(15), 0, dp(15))
-                }
-            )
+            lapList.addView(text("No lap times yet. Start the timer and tap LAP.", 12f, muted).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(5), dp(12), dp(5), dp(12))
+            })
             return
         }
-
         laps.forEachIndexed { index, lap ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setPadding(dp(5), dp(7), dp(5), dp(7))
             }
-
-            row.addView(
-                text("LAP ${index + 1}", 14f, white, true),
-                LinearLayout.LayoutParams(0, dp(38), 1f)
-            )
-
-            row.addView(
-                text(format(lap), 15f, green, true)
-            )
-
-            lapList.addView(
-                row,
-                LinearLayout.LayoutParams(-1, -2)
-            )
+            row.addView(text("LAP ${index + 1}", 13f, red, true),
+                LinearLayout.LayoutParams(0, dp(30), 1f))
+            row.addView(text(format(lap), 15f, white, true).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            })
+            lapList.addView(row, LinearLayout.LayoutParams(-1, -2))
+            if (index < laps.lastIndex) {
+                lapList.addView(View(this).apply { setBackgroundColor(Color.rgb(55, 25, 30)) },
+                    LinearLayout.LayoutParams(-1, dp(1)))
+            }
         }
     }
 
@@ -637,18 +622,3 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 }
-
-        val average = if (laps.isNotEmpty()) laps.average().toLong() else 0L
-        val bestLapLabel = if (best != null) format(best) else "--:--.---"
-        val averageLapLabel = if (laps.isNotEmpty()) format(average) else "--:--.---"
-
-        val stats = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = panel()
-            setPadding(dp(5), dp(8), dp(5), dp(8))
-        }
-        val bestLapView = text("🏆  BEST LAP\n$bestLapLabel", 13f, green, true).apply {
-            gravity = Gravity.CENTER
-        }
-        stats.addView(bestLapView, LinearLay
