@@ -90,7 +90,9 @@ class MainActivity : Activity() {
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = GradientDrawable().apply { setColor(Color.argb(220, 23, 25, 29)); cornerRadius = dp(12).toFloat(); setStroke(dp(1), Color.DKGRAY) }; setPadding(dp(4), dp(7), dp(4), dp(5)) }
             col.addView(text(pair.first, 13f, white, true).apply { gravity = Gravity.CENTER })
             val input = EditText(this).apply { setSingleLine(); gravity = Gravity.CENTER; textSize = 19f; setTextColor(white); setHintTextColor(muted); hint = "0.0"; inputType = 8194; background = null }
-            val frame = FrameLayout(this).apply { setBackgroundResource(R.drawable.input_frame); addView(input, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(8), dp(5), dp(8), dp(5)) } }
+            
+val frame = FrameLayout(this).apply { setBackgroundResource(R.drawable.input_frame); addView(input, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(8), dp(5), dp(8), dp(5)) }) }
+
             col.addView(frame, LinearLayout.LayoutParams(-1, dp(68))); col.addView(text(pair.second, 11f, muted).apply { gravity = Gravity.CENTER })
             metrics.addView(col, LinearLayout.LayoutParams(0, dp(130), 1f).apply { setMargins(dp(3), dp(8), dp(3), dp(8)) })
             when (i) { 0 -> speed = input; 1 -> voltage = input; else -> duration = input }
