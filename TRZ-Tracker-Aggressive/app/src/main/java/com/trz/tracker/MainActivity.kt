@@ -48,7 +48,7 @@ class MainActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             if (running && ::timerText.isInitialized) {
-                timerText.text = format(elapsedBefore + SystemClock.elapsedRealtime() - timerStarted)
+                timerText.text = format(currentElapsed())
                 handler.postDelayed(this, 35)
             }
         }
@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         showTracker()
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun text(value: String, size: Float, color: Int = white, bold: Boolean = false): TextView =
         TextView(this).apply {
@@ -118,7 +118,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         listOf("TRACKER", "TIMER").forEach { name ->
-            val selected = if (name == "TRACKER") active == "TRACKER" else active == "TIMER"
+            val selected = name == active
             val tab = TextView(this).apply {
                 text = if (name == "TRACKER") "◉  TRACKER" else "◴  TIMER"
                 gravity = Gravity.CENTER
@@ -355,12 +355,11 @@ class MainActivity : Activity() {
         prefs.edit().putString("cars", array.toString()).apply()
     }
 
-    private fun records(): JSONArray =
-        try {
-            JSONArray(prefs.getString("records", "[]"))
-        } catch (_: Exception) {
-            JSONArray()
-        }
+    private fun records(): JSONArray = try {
+        JSONArray(prefs.getString("records", "[]"))
+    } catch (_: Exception) {
+        JSONArray()
+    }
 
     private fun bestSpeed(): String {
         var best = 0.0
@@ -387,18 +386,13 @@ class MainActivity : Activity() {
         }
 
         val array = records()
-        array.put(
-            JSONObject()
-                .put("car", carName)
-                .put("speed", s ?: 0.0)
-                .put("voltage", v ?: 0.0)
-                .put("time", t ?: 0.0)
-                .put("note", note.text.toString())
-                .put(
-                    "date",
-                    SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault()).format(Date())
-                )
-        )
+        array.put(JSONObject()
+            .put("car", carName)
+            .put("speed", s ?: 0.0)
+            .put("voltage", v ?: 0.0)
+            .put("time", t ?: 0.0)
+            .put("note", note.text.toString())
+            .put("date", SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault()).format(Date())))
         prefs.edit().putString("records", array.toString()).apply()
         showTracker()
     }
@@ -411,7 +405,8 @@ class MainActivity : Activity() {
             .setPositiveButton("CLEAR") { _, _ ->
                 prefs.edit().remove("records").apply()
                 showTracker()
-            }.show()
+            }
+            .show()
     }
 
     private fun renderHistory() {
@@ -428,20 +423,11 @@ class MainActivity : Activity() {
                 setPadding(dp(12), dp(8), dp(12), dp(8))
             }
             box.addView(text(item.optString("car"), 18f, red, true))
-            box.addView(
-                text(
-                    String.format(
-                        Locale.US,
-                        "%.1f km/h     |     %.2f V     |     %.1f sec",
-                        item.optDouble("speed"),
-                        item.optDouble("voltage"),
-                        item.optDouble("time")
-                    ),
-                    14f,
-                    white,
-                    true
-                )
-            )
+            box.addView(text(
+                String.format(Locale.US, "%.1f km/h     |     %.2f V     |     %.1f sec",
+                    item.optDouble("speed"), item.optDouble("voltage"), item.optDouble("time")),
+                14f, white, true
+            ))
             box.addView(text(item.optString("date"), 11f, muted))
             if (item.optString("note").isNotBlank()) {
                 box.addView(text(item.optString("note"), 12f, muted))
@@ -477,11 +463,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        addTimerControl(
-            controls,
-            if (running) "■ STOP" else "▶ START",
-            if (running) red else green
-        ) {
+        addTimerControl(controls, if (running) "■ STOP" else "▶ START", if (running) red else green) {
             if (running) stopTimer() else startTimer()
             showTimer()
         }
@@ -494,6 +476,7 @@ class MainActivity : Activity() {
         addTimerControl(controls, "↻ RESET", Color.DKGRAY) {
             running = false
             handler.removeCallbacks(tick)
+            timerStarted = 0L
             elapsedBefore = 0L
             laps.clear()
             showTimer()
@@ -506,17 +489,11 @@ class MainActivity : Activity() {
             setPadding(dp(10), dp(9), dp(10), dp(9))
             background = panel()
         }
-        lapHeader.addView(
-            text("🏁  LAP TIMES", 16f, white, true),
-            LinearLayout.LayoutParams(0, dp(34), 1f)
-        )
+        lapHeader.addView(text("🏁  LAP TIMES", 16f, white, true), LinearLayout.LayoutParams(0, dp(34), 1f))
         lapHeader.addView(text("LAPS: ${laps.size}", 12f, muted, true))
-        content.addView(
-            lapHeader,
-            LinearLayout.LayoutParams(-1, -2).apply {
-                setMargins(0, dp(12), 0, dp(4))
-            }
-        )
+        content.addView(lapHeader, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(0, dp(12), 0, dp(4))
+        })
 
         lapList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -532,4 +509,16 @@ class MainActivity : Activity() {
 
         val best = laps.minOrNull()
         val average = if (laps.isNotEmpty()) laps.average().toLong() else 0L
-        val bestLapLabel = if (best != null) format(best) else "--:-
+        val bestLapLabel = if (best != null) format(best) else "--:--.---"
+        val averageLapLabel = if (laps.isNotEmpty()) format(average) else "--:--.---"
+
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = panel()
+            setPadding(dp(5), dp(8), dp(5), dp(8))
+        }
+        val bestLapView = text("🏆  BEST LAP\n$bestLapLabel", 13f, green, true).apply {
+            gravity = Gravity.CENTER
+        }
+        stats.addView(bestLapView, LinearLay
