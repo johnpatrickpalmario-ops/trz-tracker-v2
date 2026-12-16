@@ -501,11 +501,8 @@ class MainActivity : Activity() {
             setPadding(dp(5), dp(8), dp(5), dp(8))
         }
 
-        val bestLapView = text("🏆  BEST LAP\\n" + bestLapLabel, 13f, green, true).apply {
-            gravity = Gravity.CENTER
-        }
-        stats.addView(bestLapView, LinearLayout.LayoutParams(0, dp(62), 1f))
-
-        stats.addView(
-            View(this).apply { setBackgroundColor(Color.DKGRAY) },
-     
+        
+val bestLapView = text("🏆  BEST LAP\n" + bestLapLabel, 13f, green, true).apply {
+    gravity = Gravity.CENTER
+}
+stats.addView(bestLapView, LinearLayout.LayoutParams(0, dp(62), 1f))
