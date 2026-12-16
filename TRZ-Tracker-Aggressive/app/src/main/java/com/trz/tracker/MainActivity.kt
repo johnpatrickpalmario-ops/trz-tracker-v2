@@ -491,16 +491,21 @@ class MainActivity : Activity() {
 
         val best = laps.minOrNull()
         val average = if (laps.isNotEmpty()) laps.average().toLong() else 0L
+        val bestLapLabel = if (best != null) format(best) else "--:--.---"
+        val averageLapLabel = if (laps.isNotEmpty()) format(average) else "--:--.---"
+
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = panel()
             setPadding(dp(5), dp(8), dp(5), dp(8))
         }
-        stats.addView(text("🏆  BEST LAP\n${best?.let { format(it) } ?: "--:--.---"}", 13f, green, true).apply {
+
+        val bestLapView = text("🏆  BEST LAP\\n" + bestLapLabel, 13f, green, true).apply {
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(0, dp(62), 1f))
-        stats.addView(View(this).apply { setBackgroundColor(Color.DKGRAY) },
-            LinearLayout.LayoutParams(dp(1), dp(42)))
-        stats.addView(text("AVG LAP\n${if (laps.isNotEmpty()) format(average) else "--:--.---"}", 13f, white, true).apply {
-            grav
+        }
+        stats.addView(bestLapView, LinearLayout.LayoutParams(0, dp(62), 1f))
+
+        stats.addView(
+            View(this).apply { setBackgroundColor(Color.DKGRAY) },
+     
